@@ -12,4 +12,4 @@ A simple Flask-based Sudoku web app.
 
 - `app.py` — Flask application entry point
 - `templates/index.html` — app user interface template
-
+-by Aritra
