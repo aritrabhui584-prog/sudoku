@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini Sudoku</title>
+    <style>
+        :root {
+            --bg-color: #fafafa;
+            --border-color: #333333;
+            --cell-border: #e0e0e0;
+            --text-color: #222222;
+            --clue-bg: #f0f0f0;
+            --selected-bg: #e3f2fd;
+            --user-text: #1976d2;
+            --btn-bg: #ffffff;
+            --btn-border: #cccccc;
+            --btn-hover: #f0f0f0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+
+        .game-container {
+            width: 100%;
+            max-width: 320px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 {
+            font-size: 24px;
+            margin: 0 0 5px 0;
+            font-weight: 600;
+        }
+
+        .subtitle {
+            font-size: 13px;
+            color: #666666;
+            margin-bottom: 20px;
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            width: 100%;
+            aspect-ratio: 1;
+            border: 3px solid var(--border-color);
+            box-sizing: border-box;
+            background-color: #ffffff;
+            margin-bottom: 20px;
+        }
+
+        .cell {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+            font-weight: 500;
+            cursor: pointer;
+            user-select: none;
+            box-sizing: border-box;
+            border-right: 1px solid var(--cell-border);
+            border-bottom: 1px solid var(--cell-border);
+        }
+
+        /* 4x4 Grid layout borders */
+        .cell.col-1 {
+            border-right: 3px solid var(--border-color);
+        }
+        .cell.col-3 {
+            border-right: none;
+        }
+        .cell.row-1 {
+            border-bottom: 3px solid var(--border-color);
+        }
+        .cell.row-3 {
+            border-bottom: none;
+        }
+
+        /* States */
+        .cell.clue {
+            background-color: var(--clue-bg);
+            font-weight: 600;
+        }
+
+        .cell.user-filled {
+            color: var(--user-text);
+        }
+
+        .cell.selected {
+            background-color: var(--selected-bg);
+        }
+
+        /* Controls */
+        .keypad {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            width: 100%;
+            margin-bottom: 20px;
+        }
+
+        .keypad button {
+            padding: 12px 0;
+            font-size: 18px;
+            font-weight: 600;
+            background-color: var(--btn-bg);
+            border: 1px solid var(--btn-border);
+            border-radius: 4px;
+            cursor: pointer;
+            color: var(--text-color);
+            outline: none;
+            transition: background-color 0.15s;
+        }
+
+        .keypad button:hover {
+            background-color: var(--btn-hover);
+        }
+
+        .keypad button.clear-btn {
+            font-size: 13px;
+            font-weight: normal;
+        }
+
+        .actions {
+            display: flex;
+            gap: 10px;
+            width: 100%;
+            margin-bottom: 20px;
+        }
+
+        .actions button {
+            flex: 1;
+            padding: 10px 0;
+            font-size: 14px;
+            font-weight: 500;
+            background-color: var(--btn-bg);
+            border: 1px solid var(--btn-border);
+            border-radius: 4px;
+            cursor: pointer;
+            color: var(--text-color);
+        }
+
+        .actions button:hover {
+            background-color: var(--btn-hover);
+        }
+
+        .actions button.primary {
+            background-color: var(--text-color);
+            color: #ffffff;
+            border-color: var(--text-color);
+        }
+
+        .actions button.primary:hover {
+            background-color: #444444;
+        }
+
+        .message {
+            font-size: 14px;
+            font-weight: 500;
+            text-align: center;
+            min-height: 20px;
+        }
+
+        .message.success {
+            color: #2e7d32;
+        }
+
+        .message.error {
+            color: #d32f2f;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>Mini Sudoku</h1>
+        <div class="subtitle">4x4 Grid - Cells 1 to 4</div>
+
+        <div class="board" id="board"></div>
+
+        <div class="keypad">
+            <button onclick="handleKeypadInput(1)">1</button>
+            <button onclick="handleKeypadInput(2)">2</button>
+            <button onclick="handleKeypadInput(3)">3</button>
+            <button onclick="handleKeypadInput(4)">4</button>
+            <button class="clear-btn" onclick="handleKeypadInput(0)">Clear</button>
+        </div>
+
+        <div class="actions">
+            <button class="primary" onclick="checkBoard()">Check</button>
+            <button onclick="restartBoard()">Restart</button>
+            <button onclick="loadNewGame()">New Game</button>
+        </div>
+
+        <div class="message" id="message"></div>
+    </div>
+
+    <script>
+        let puzzle = [];
+        let userGrid = [];
+        let selectedCell = null; // { r, c }
+
+        async function loadNewGame() {
+            setMessage('');
+            selectedCell = null;
+            try {
+                const response = await fetch('/api/new');
+                const data = await response.json();
+                puzzle = data.puzzle;
+                
+                // Initialize userGrid with a deep copy of puzzle
+                userGrid = puzzle.map(row => [...row]);
+                renderBoard();
+            } catch (err) {
+                setMessage('Error loading new game. Please try again.', 'error');
+            }
+        }
+
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+
+            for (let r = 0; r < 4; r++) {
+                for (let c = 0; c < 4; c++) {
+                    const cellEl = document.createElement('div');
+                    cellEl.classList.add('cell');
+                    cellEl.classList.add(`row-${r}`);
+                    cellEl.classList.add(`col-${c}`);
+
+                    const isClue = puzzle[r][c] !== 0;
+                    const val = userGrid[r][c];
+
+                    if (isClue) {
+                        cellEl.classList.add('clue');
+                        cellEl.textContent = val;
+                    } else {
+                        if (val !== 0) {
+                            cellEl.classList.add('user-filled');
+                            cellEl.textContent = val;
+                        } else {
+                            cellEl.textContent = '';
+                        }
+                    }
+
+                    // All cells are selectable to make navigation smooth
+                    cellEl.addEventListener('click', () => selectCell(r, c));
+
+                    if (selectedCell && selectedCell.r === r && selectedCell.c === c) {
+                        cellEl.classList.add('selected');
+                    }
+
+                    boardEl.appendChild(cellEl);
+                }
+            }
+        }
+
+        function selectCell(r, c) {
+            selectedCell = { r, c };
+            renderBoard();
+        }
+
+        function handleKeypadInput(val) {
+            if (!selectedCell) return;
+            const { r, c } = selectedCell;
+            
+            // Check if selected cell is a clue
+            if (puzzle[r][c] !== 0) return;
+            
+            if (val === 0) {
+                userGrid[r][c] = 0;
+            } else if (val >= 1 && val <= 4) {
+                userGrid[r][c] = val;
+            }
+            
+            setMessage('');
+            renderBoard();
+        }
+
+        function restartBoard() {
+            if (puzzle.length === 0) return;
+            userGrid = puzzle.map(row => [...row]);
+            selectedCell = null;
+            setMessage('');
+            renderBoard();
+        }
+
+        async function checkBoard() {
+            setMessage('');
+            try {
+                const response = await fetch('/api/check', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ grid: userGrid })
+                });
+                const data = await response.json();
+                if (data.valid) {
+                    setMessage(data.message, 'success');
+                } else {
+                    setMessage(data.message, 'error');
+                }
+            } catch (err) {
+                setMessage('Error validating the board.', 'error');
+            }
+        }
+
+        function setMessage(msg, type = '') {
+            const msgEl = document.getElementById('message');
+            msgEl.textContent = msg;
+            msgEl.className = 'message ' + type;
+        }
+
+        // Keyboard support
+        document.addEventListener('keydown', (e) => {
+            if (!selectedCell) return;
+
+            const { r, c } = selectedCell;
+
+            if (e.key >= '1' && e.key <= '4') {
+                handleKeypadInput(parseInt(e.key));
+            } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+                handleKeypadInput(0);
+            } else if (e.key === 'ArrowUp') {
+                navigateSelection(r - 1, c);
+            } else if (e.key === 'ArrowDown') {
+                navigateSelection(r + 1, c);
+            } else if (e.key === 'ArrowLeft') {
+                navigateSelection(r, c - 1);
+            } else if (e.key === 'ArrowRight') {
+                navigateSelection(r, c + 1);
+            }
+        });
+
+        function navigateSelection(newR, newC) {
+            if (newR >= 0 && newR < 4 && newC >= 0 && newC < 4) {
+                selectedCell = { r: newR, c: newC };
+                renderBoard();
+            }
+        }
+
+        // Initialize on load
+        window.addEventListener('DOMContentLoaded', loadNewGame);
+    </script>
+</body>
+</html>
